@@ -171,7 +171,7 @@ describe("rooms", () => {
     await assertFails(teacherDb.doc("rooms/room-new").delete());
   });
 
-  it("keeps archived rooms private while open and closed rooms are readable", async () => {
+  it("lets students read only open rooms while the owner reads every status", async () => {
     await seedRoom("room-open");
     await seedRoom("room-closed", {
       status: "closed",
@@ -189,10 +189,32 @@ describe("rooms", () => {
     const guestDb = testEnv.unauthenticatedContext().firestore();
 
     await assertSucceeds(guestDb.doc("rooms/room-open").get());
-    await assertSucceeds(guestDb.doc("rooms/room-closed").get());
+    await assertFails(guestDb.doc("rooms/room-closed").get());
+    await assertFails(otherDb.doc("rooms/room-closed").get());
+    await assertSucceeds(teacherDb.doc("rooms/room-closed").get());
     await assertFails(guestDb.doc("rooms/room-archived").get());
     await assertSucceeds(teacherDb.doc("rooms/room-archived").get());
     await assertFails(otherDb.doc("rooms/room-archived").get());
+  });
+
+  it("does not let anyone list rooms except the owner listing their own", async () => {
+    await seedRoom("room-open");
+
+    const teacherDb = testEnv.authenticatedContext(OWNER_UID).firestore();
+    const otherDb = testEnv.authenticatedContext(OTHER_UID).firestore();
+    const guestDb = testEnv.unauthenticatedContext().firestore();
+
+    await assertFails(guestDb.collection("rooms").get());
+    await assertFails(guestDb.collection("rooms").where("status", "==", "open").get());
+    await assertFails(otherDb.collection("rooms").where("status", "==", "open").get());
+    await assertFails(otherDb.collection("rooms").where("ownerUid", "==", OWNER_UID).get());
+    await assertSucceeds(
+      teacherDb
+        .collection("rooms")
+        .where("ownerUid", "==", OWNER_UID)
+        .orderBy("updatedAt", "desc")
+        .get(),
+    );
   });
 });
 
@@ -267,7 +289,51 @@ describe("student posts", () => {
   });
 });
 
+describe("posts in finished rooms", () => {
+  it.each(["closed", "archived", "deleted"] as const)(
+    "lets only the owner teacher read posts in a %s room",
+    async (status) => {
+      await seedRoom("room-done", { status });
+      await seedPost("room-done", "post-1");
+
+      const teacherDb = testEnv.authenticatedContext(OWNER_UID).firestore();
+      const otherDb = testEnv.authenticatedContext(OTHER_UID).firestore();
+      const guestDb = testEnv.unauthenticatedContext().firestore();
+
+      for (const db of [guestDb, otherDb]) {
+        await assertFails(db.doc("rooms/room-done/posts/post-1").get());
+        await assertFails(db.collection("rooms/room-done/posts").get());
+      }
+      await assertSucceeds(teacherDb.collection("rooms/room-done/posts").get());
+    },
+  );
+});
+
 describe("public room index and backups", () => {
+  it("allows looking up one session code but not listing all codes", async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await context.firestore().doc("publicRooms/TL-1001").set(publicRoomData("room-open"));
+    });
+
+    const teacherDb = testEnv.authenticatedContext(OWNER_UID).firestore();
+    const guestDb = testEnv.unauthenticatedContext().firestore();
+
+    await assertSucceeds(guestDb.doc("publicRooms/TL-1001").get());
+    await assertFails(guestDb.collection("publicRooms").get());
+    await assertFails(teacherDb.collection("publicRooms").get());
+  });
+
+  it("does not let a teacher take over a session code that points to another room", async () => {
+    await seedRoom("room-a");
+    await seedRoom("room-b", { ownerUid: OTHER_UID });
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await context.firestore().doc("publicRooms/TL-1001").set(publicRoomData("room-a"));
+    });
+
+    const otherDb = testEnv.authenticatedContext(OTHER_UID).firestore();
+    await assertFails(otherDb.doc("publicRooms/TL-1001").set(publicRoomData("room-b")));
+  });
+
   it("allows only the owning teacher to publish and remove a public room index", async () => {
     await seedRoom("room-open");
 

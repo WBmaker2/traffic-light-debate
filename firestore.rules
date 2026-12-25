@@ -17,7 +17,7 @@ service cloud.firestore {
     }
 
     function canReadPublicRoom(roomId) {
-      return get(/databases/$(database)/documents/rooms/$(roomId)).data.status in ["open", "closed"];
+      return get(/databases/$(database)/documents/rooms/$(roomId)).data.status == "open";
     }
 
     function isNonEmptyString(value, maxLength) {
@@ -128,7 +128,11 @@ service cloud.firestore {
     }
 
     match /rooms/{roomId} {
-      allow read: if ownsRoom(roomId) || resource.data.status in ["open", "closed"];
+      // Students open one room by its id. Only the owner can list rooms or see a
+      // room once it is closed.
+      allow get: if resource.data.status == "open"
+        || (signedIn() && resource.data.ownerUid == request.auth.uid);
+      allow list: if signedIn() && resource.data.ownerUid == request.auth.uid;
       allow create: if signedIn()
         && request.resource.data.ownerUid == request.auth.uid
         && hasValidRoomShape(request.resource.data);
@@ -142,7 +146,7 @@ service cloud.firestore {
       allow delete: if false;
 
       match /posts/{postId} {
-        allow read: if ownsRoom(roomId) || canReadPublicRoom(roomId);
+        allow read: if canReadPublicRoom(roomId) || ownsRoom(roomId);
         allow create: if hasValidPostShape(request.resource.data, roomId)
           && (
             ownsRoomAfter(roomId)
@@ -153,9 +157,12 @@ service cloud.firestore {
     }
 
     match /publicRooms/{sessionCode} {
-      allow read: if true;
+      // A session code can be looked up, but the list of codes stays private.
+      allow get: if true;
+      allow list: if false;
       allow create, update: if signedIn()
         && hasValidPublicRoomShape(request.resource.data)
+        && (resource == null || resource.data.roomId == request.resource.data.roomId)
         && ownsRoomAfter(request.resource.data.roomId);
       allow delete: if signedIn() && ownsRoom(resource.data.roomId);
     }

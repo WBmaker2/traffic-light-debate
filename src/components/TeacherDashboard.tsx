@@ -3,6 +3,7 @@ import {
   Archive,
   Copy,
   Download,
+  EyeOff,
   FileJson,
   FileText,
   Lock,
@@ -46,6 +47,7 @@ export function TeacherDashboard({ navigate }: TeacherDashboardProps) {
   const [sort, setSort] = useState<SortMode>("updated");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [notice, setNotice] = useState("");
+  const [namesResult, setNamesResult] = useState("");
   const [backupPreview, setBackupPreview] = useState<TeacherDatabaseBackup | null>(null);
   const [editingRoom, setEditingRoom] = useState<DebateRoom | null>(null);
   const [editTopic, setEditTopic] = useState("");
@@ -171,6 +173,24 @@ export function TeacherDashboard({ navigate }: TeacherDashboardProps) {
     }
 
     setBackupPreview(parseTeacherBackup(JSON.parse(await file.text())));
+  }
+
+  async function handleRemoveNames() {
+    if (!auth.user) {
+      return;
+    }
+
+    const ok = window.confirm(
+      "내가 만든 모든 세션(삭제한 세션 포함)의 의견에 저장된 이름을 '학생 1', '학생 2'처럼 바꿉니다. 되돌릴 수 없습니다. 계속할까요?",
+    );
+    if (!ok) return;
+
+    try {
+      const count = await repo.removeStoredNames(auth.user.uid);
+      setNamesResult(`의견 ${count}개의 이름을 번호로 바꿨습니다.`);
+    } catch {
+      setNamesResult("이름을 모두 바꾸지 못했습니다. 잠시 후 다시 눌러 주세요.");
+    }
   }
 
   function handleDownloadBackupRecord(record: TeacherBackupRecord) {
@@ -393,6 +413,20 @@ export function TeacherDashboard({ navigate }: TeacherDashboardProps) {
               ))
             )}
           </div>
+
+          <section className="backup-history" aria-labelledby="remove-names-title">
+            <div className="backup-history__header">
+              <div>
+                <h3 id="remove-names-title">학생 이름 정리</h3>
+                <p>예전 의견에 저장된 이름을 번호로 바꿉니다. DB 백업 기록은 바뀌지 않습니다.</p>
+              </div>
+              <button className="action-button" type="button" onClick={() => void handleRemoveNames()}>
+                <EyeOff size={17} aria-hidden="true" />
+                저장된 이름 지우기
+              </button>
+            </div>
+            {namesResult ? <p role="status">{namesResult}</p> : null}
+          </section>
 
           <BackupHistory
             records={backupRecords}

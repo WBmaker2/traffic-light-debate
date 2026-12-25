@@ -19,21 +19,37 @@ type TeacherRoomProps = {
 export function TeacherRoom({ roomId, navigate }: TeacherRoomProps) {
   const repo = useMemo(() => getDebateRepository(), []);
   const auth = useAuth();
+  const ownerUid = auth.user?.uid;
   const [notice, setNotice] = useState("");
-  const room = useRealtimeValue<DebateRoom | null>(
-    null,
-    (onValue) => repo.subscribeRoom(roomId, onValue),
-    [repo, roomId],
+  const room = useRealtimeValue<DebateRoom | null | undefined>(
+    undefined,
+    (onValue) => (ownerUid ? repo.subscribeRoom(roomId, onValue) : () => undefined),
+    [repo, roomId, ownerUid],
   );
   const posts = useRealtimeValue<DebatePost[]>(
     [],
-    (onValue) => repo.subscribePosts(roomId, onValue),
-    [repo, roomId],
+    (onValue) => (ownerUid ? repo.subscribePosts(roomId, onValue) : () => undefined),
+    [repo, roomId, ownerUid],
   );
   const stats = useMemo(() => calculateStats(posts), [posts]);
 
-  if (!room) {
+  if (!auth.loading && !auth.user) {
+    return (
+      <main className="page page--center auth-card">
+        <h1>로그인한 뒤 토론방을 볼 수 있습니다.</h1>
+        <button className="primary-button" type="button" onClick={() => navigate("/teacher")}>
+          로그인하러 가기
+        </button>
+      </main>
+    );
+  }
+
+  if (room === undefined) {
     return <main className="page page--center">토론방을 불러오고 있습니다...</main>;
+  }
+
+  if (room === null) {
+    return <main className="page page--center">이 토론방을 볼 수 없습니다. 방을 만든 계정인지 확인해 주세요.</main>;
   }
 
   const currentRoom = room;

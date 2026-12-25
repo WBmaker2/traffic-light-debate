@@ -472,6 +472,12 @@ select:focus-visible {
 
 .session-row__main small,
 .empty-copy,
+.field-hint {
+  margin: -8px 0 6px;
+  color: #62665f;
+  font-size: 0.95rem;
+}
+
 .form-error,
 .form-success,
 .closed-notice {

@@ -34,7 +34,7 @@ test("teacher creates a room, a student posts, and the teacher can close submiss
   await expect(page).toHaveURL(new RegExp(`/student/rooms/${roomId}$`));
   await expect(page.getByRole("heading", { name: topic })).toBeVisible();
 
-  await page.getByLabel("이름").fill("하늘");
+  await page.getByLabel("번호 또는 별명").fill("7번");
   await page.getByRole("button", { name: /반대/ }).click();
   await page.getByLabel("근거").fill(reason);
   await page.getByRole("button", { name: "의견 제출" }).click();
@@ -47,7 +47,7 @@ test("teacher creates a room, a student posts, and the teacher can close submiss
 
   await page.goto(`/teacher/rooms/${roomId}`);
   await expect(page.getByText(reason)).toBeVisible();
-  await expect(page.getByText("하늘")).toBeVisible();
+  await expect(page.getByText("7번")).toBeVisible();
   await expect(page.getByLabel("찬성 0%, 반대 100%, 중립 0%")).toBeVisible();
   await expect(page.locator(".room-header__title").getByText("의견 1개")).toBeVisible();
 
@@ -57,6 +57,33 @@ test("teacher creates a room, a student posts, and the teacher can close submiss
   await page.goto(`/student/rooms/${roomId}`);
   await expect(page.getByText("이 토론은 제출이 마감되었습니다.")).toBeVisible();
   await expect(page.getByRole("button", { name: "의견 제출" })).toHaveCount(0);
+  await expect(page.locator(".gauge")).toHaveCount(0);
+
+  await page.goto(`/join/${sessionCode}`);
+  await page.getByRole("button", { name: "입장하기" }).click();
+  await expect(page.getByText("이 토론은 제출이 마감되었습니다.")).toBeVisible();
+});
+
+test("a real name remembered by an earlier version is not filled in again", async ({ page }) => {
+  await page.evaluate(() => window.localStorage.setItem("debate-student-name", "하늘"));
+  await page.goto("/student/rooms/demo-room-1");
+
+  await expect(page.getByLabel("번호 또는 별명")).toHaveValue("");
+  expect(await page.evaluate(() => window.localStorage.getItem("debate-student-name"))).toBeNull();
+});
+
+test("teacher can replace the names already stored in every session", async ({ page }) => {
+  await page.goto("/teacher/rooms/demo-room-1");
+  await expect(page.getByText("민준")).toBeVisible();
+
+  await page.goto("/teacher");
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: "저장된 이름 지우기" }).click();
+  await expect(page.getByText("의견 5개의 이름을 번호로 바꿨습니다.")).toBeVisible();
+
+  await page.goto("/teacher/rooms/demo-room-1");
+  await expect(page.getByText("학생 1", { exact: true })).toBeVisible();
+  await expect(page.getByText("민준")).toHaveCount(0);
 });
 
 test("teacher can create a database backup and preview restore from backup history", async ({
