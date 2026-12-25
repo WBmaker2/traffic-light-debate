@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { LogIn } from "lucide-react";
 import { isValidSessionCode, normalizeSessionCode } from "../lib/sessionCode";
-import { getDebateRepository } from "../services/debateRepository";
+import { getDebateRepository, RoomClosedError } from "../services/debateRepository";
 
 type StudentJoinProps = {
   initialCode?: string;
@@ -28,8 +28,10 @@ export function StudentJoin({ initialCode = "", navigate }: StudentJoinProps) {
       }
 
       navigate(`/student/rooms/${room.id}`);
-    } catch {
-      setError("토론방을 찾을 수 없습니다.");
+    } catch (joinError) {
+      setError(
+        joinError instanceof RoomClosedError ? joinError.message : "토론방을 찾을 수 없습니다.",
+      );
     }
   }
 

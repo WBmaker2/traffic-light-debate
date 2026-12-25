@@ -16,6 +16,7 @@ import {
   type DocumentData,
   type QueryDocumentSnapshot,
 } from "firebase/firestore";
+import { planNameRemoval } from "../lib/anonymize";
 import { createTeacherBackup } from "../lib/backup";
 import { createRoomExport, restoreRoomFromExport } from "../lib/exportImport";
 import { generateSessionCode, normalizeSessionCode } from "../lib/sessionCode";
@@ -51,7 +52,19 @@ export type DebateRepository = {
   createBackup(owner: TeacherUser, roomIds?: string[]): Promise<TeacherDatabaseBackup>;
   restoreBackup(owner: TeacherUser, backup: TeacherDatabaseBackup): Promise<DebateRoom[]>;
   getRoomWithPosts(roomId: string): Promise<{ room: DebateRoom; posts: DebatePost[] }>;
+  /** Replaces the names in all of the owner's rooms and returns how many posts changed. */
+  removeStoredNames(ownerUid: string): Promise<number>;
 };
+
+export class RoomClosedError extends Error {
+  constructor() {
+    super("이 토론은 제출이 마감되었습니다.");
+    this.name = "RoomClosedError";
+  }
+}
+
+// Firestore accepts at most 500 writes in one batch.
+const MAX_BATCH_WRITES = 500;
 
 let repository: DebateRepository | null = null;
 
@@ -105,9 +118,12 @@ class FirebaseDebateRepository implements DebateRepository {
   }
 
   subscribeRoom(roomId: string, onValue: (room: DebateRoom | null) => void): Unsubscribe {
-    return onSnapshot(doc(this.services.db, "rooms", roomId), (snapshot) => {
-      onValue(snapshot.exists() ? roomFromSnapshot(snapshot) : null);
-    });
+    return onSnapshot(
+      doc(this.services.db, "rooms", roomId),
+      (snapshot) => onValue(snapshot.exists() ? roomFromSnapshot(snapshot) : null),
+      // The rules stop sharing a room with students once it is closed.
+      () => onValue(null),
+    );
   }
 
   subscribePosts(roomId: string, onValue: (posts: DebatePost[]) => void): Unsubscribe {
@@ -116,9 +132,11 @@ class FirebaseDebateRepository implements DebateRepository {
       orderBy("createdAt", "asc"),
     );
 
-    return onSnapshot(postsQuery, (snapshot) => {
-      onValue(snapshot.docs.map(postFromSnapshot));
-    });
+    return onSnapshot(
+      postsQuery,
+      (snapshot) => onValue(snapshot.docs.map(postFromSnapshot)),
+      () => onValue([]),
+    );
   }
 
   async findRoomBySessionCode(sessionCode: string): Promise<DebateRoom | null> {
@@ -129,7 +147,10 @@ class FirebaseDebateRepository implements DebateRepository {
     }
 
     const publicRoomData = publicRoom.data();
-    if (!["open", "closed"].includes(publicRoomData.status as string)) {
+    if (publicRoomData.status === "closed") {
+      throw new RoomClosedError();
+    }
+    if (publicRoomData.status !== "open") {
       return null;
     }
 
@@ -139,8 +160,7 @@ class FirebaseDebateRepository implements DebateRepository {
   }
 
   async createRoom(owner: TeacherUser, input: CreateRoomInput): Promise<DebateRoom> {
-    const existingCodes = await this.getExistingCodes();
-    const sessionCode = generateSessionCode(existingCodes);
+    const sessionCode = await this.reserveSessionCode();
     const roomRef = doc(collection(this.services.db, "rooms"));
     const now = new Date().toISOString();
     const room: DebateRoom = {
@@ -241,9 +261,14 @@ class FirebaseDebateRepository implements DebateRepository {
   }
 
   async addPost(roomId: string, input: CreatePostInput): Promise<DebatePost> {
-    const room = await getDoc(doc(this.services.db, "rooms", roomId));
+    const room = await getDoc(doc(this.services.db, "rooms", roomId)).catch((error: unknown) => {
+      if (isPermissionDenied(error)) {
+        throw new RoomClosedError();
+      }
+      throw error;
+    });
     if (!room.exists() || roomFromSnapshot(room).status !== "open") {
-      throw new Error("이 토론은 제출이 마감되었습니다.");
+      throw new RoomClosedError();
     }
 
     const now = new Date().toISOString();
@@ -275,7 +300,7 @@ class FirebaseDebateRepository implements DebateRepository {
 
   async importRoom(owner: TeacherUser, exportData: DebateRoomExport): Promise<DebateRoom> {
     const roomRef = doc(collection(this.services.db, "rooms"));
-    const sessionCode = generateSessionCode(await this.getExistingCodes());
+    const sessionCode = await this.reserveSessionCode();
     const restored = restoreRoomFromExport(owner, exportData, roomRef.id, sessionCode);
     await this.saveRestoredRoom(restored.room, restored.posts);
     return restored.room;
@@ -308,13 +333,11 @@ class FirebaseDebateRepository implements DebateRepository {
     owner: TeacherUser,
     backup: TeacherDatabaseBackup,
   ): Promise<DebateRoom[]> {
-    const existingCodes = await this.getExistingCodes();
     const restoredRooms: DebateRoom[] = [];
 
     for (const entry of backup.rooms) {
       const roomRef = doc(collection(this.services.db, "rooms"));
-      const sessionCode = generateSessionCode(existingCodes);
-      existingCodes.push(sessionCode);
+      const sessionCode = await this.reserveSessionCode();
       const now = new Date().toISOString();
       const room: DebateRoom = {
         ...entry.room,
@@ -357,9 +380,45 @@ class FirebaseDebateRepository implements DebateRepository {
     };
   }
 
-  private async getExistingCodes(): Promise<string[]> {
-    const snapshot = await getDocs(collection(this.services.db, "publicRooms"));
-    return snapshot.docs.map((room) => room.id);
+  async removeStoredNames(ownerUid: string): Promise<number> {
+    const rooms = await getDocs(
+      query(collection(this.services.db, "rooms"), where("ownerUid", "==", ownerUid)),
+    );
+    let changedCount = 0;
+
+    for (const { id: roomId } of rooms.docs) {
+      const { posts } = await this.getRoomWithPosts(roomId);
+      const changes = planNameRemoval(posts);
+
+      for (let start = 0; start < changes.length; start += MAX_BATCH_WRITES) {
+        const batch = writeBatch(this.services.db);
+        for (const change of changes.slice(start, start + MAX_BATCH_WRITES)) {
+          batch.update(doc(this.services.db, "rooms", roomId, "posts", change.id), {
+            studentName: change.studentName,
+          });
+        }
+        await batch.commit();
+      }
+      changedCount += changes.length;
+    }
+
+    return changedCount;
+  }
+
+  // Codes can only be looked up one at a time, so try until one is unused.
+  private async reserveSessionCode(): Promise<string> {
+    const takenCodes: string[] = [];
+
+    while (takenCodes.length < 100) {
+      const code = generateSessionCode(takenCodes);
+      const existing = await getDoc(doc(this.services.db, "publicRooms", code));
+      if (!existing.exists()) {
+        return code;
+      }
+      takenCodes.push(code);
+    }
+
+    throw new Error("세션 코드를 생성하지 못했습니다. 잠시 후 다시 시도해 주세요.");
   }
 
   private async getBackupEntries(
@@ -456,11 +515,11 @@ class LocalDebateRepository implements DebateRepository {
 
   async findRoomBySessionCode(sessionCode: string): Promise<DebateRoom | null> {
     const normalized = normalizeSessionCode(sessionCode);
-    return (
-      this.state.rooms.find(
-        (room) => room.sessionCode === normalized && room.status !== "deleted",
-      ) ?? null
-    );
+    const room = this.state.rooms.find((item) => item.sessionCode === normalized);
+    if (room?.status === "closed") {
+      throw new RoomClosedError();
+    }
+    return room?.status === "open" ? room : null;
   }
 
   async createRoom(owner: TeacherUser, input: CreateRoomInput): Promise<DebateRoom> {
@@ -520,7 +579,7 @@ class LocalDebateRepository implements DebateRepository {
   async addPost(roomId: string, input: CreatePostInput): Promise<DebatePost> {
     const room = this.requireRoom(roomId);
     if (room.status !== "open") {
-      throw new Error("이 토론은 제출이 마감되었습니다.");
+      throw new RoomClosedError();
     }
 
     const post: DebatePost = {
@@ -629,6 +688,24 @@ class LocalDebateRepository implements DebateRepository {
       room,
       posts: this.state.posts.filter((post) => post.roomId === roomId),
     };
+  }
+
+  async removeStoredNames(ownerUid: string): Promise<number> {
+    let changedCount = 0;
+
+    for (const room of this.state.rooms.filter((item) => item.ownerUid === ownerUid)) {
+      const posts = this.state.posts.filter((post) => post.roomId === room.id);
+      const labels = new Map(
+        planNameRemoval(posts).map((change) => [change.id, change.studentName]),
+      );
+      for (const post of posts) {
+        post.studentName = labels.get(post.id) ?? post.studentName;
+      }
+      changedCount += labels.size;
+    }
+
+    this.commit();
+    return changedCount;
   }
 
   private requireRoom(roomId: string): DebateRoom {
@@ -837,6 +914,10 @@ function backupRecordFromSnapshot(
     appVersion: data.appVersion,
     payload: data.payload,
   };
+}
+
+function isPermissionDenied(error: unknown): boolean {
+  return (error as { code?: unknown } | null)?.code === "permission-denied";
 }
 
 function stripUndefined<T extends Record<string, unknown>>(value: T): T {

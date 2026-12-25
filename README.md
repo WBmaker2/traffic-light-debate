@@ -45,7 +45,9 @@ Firestore Rules까지 자동 배포하려면 이 서비스 계정에 Firebase Ho
 - 토론 세션 생성
 - 교사 다중 세션 검색, 필터, 정렬, 복제, 닫기, 다시 열기, 보관, 삭제
 - 학생 세션 코드 및 QR 입장
-- 찬성/반대/중립 의견 제출
+- 찬성/반대/중립 의견 제출 (이름 대신 번호 또는 별명 입력)
+- 마감된 토론방은 만든 교사만 열람
+- 예전 의견에 저장된 학생 이름을 번호로 바꾸기
 - 실시간 게이지 바와 포스트잇 보드
 - PDF 저장
 - 개별 세션 JSON 저장/불러오기
@@ -62,4 +64,4 @@ npm run test:e2e
 
 `npm run test:e2e`는 `VITE_FORCE_DEMO_REPOSITORY=true`로 Vite dev server를 띄운 뒤, 교사 세션 생성부터 학생 의견 제출, DB 백업 기록까지 실제 브라우저에서 확인합니다. 처음 실행하는 환경에서는 `npx playwright install chromium`으로 브라우저를 먼저 설치하세요.
 
-`npm run test:rules`는 Firestore 에뮬레이터로 `firestore.rules`의 교사 소유권, 학생 제출, 공개 세션, DB 백업 권한을 검증합니다. 로컬 실행에는 Java Runtime이 필요하며, GitHub Actions에서는 Temurin Java 21을 설치해 배포 전에 자동 실행합니다.
+`npm run test:rules`는 Firestore 에뮬레이터로 `firestore.rules`의 교사 소유권, 학생 제출, 공개 세션, DB 백업 권한을 검증합니다. 로컬 실행에는 Java 25 이상이 필요하며, GitHub Actions에서는 Temurin Java 25를 설치해 배포 전에 자동 실행합니다.
