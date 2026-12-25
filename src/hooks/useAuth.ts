@@ -10,6 +10,7 @@ import {
   signInWithRedirect,
   signOut as firebaseSignOut,
 } from "firebase/auth";
+import { getSameOriginSignInUrl, isRedirectSignInRequested } from "../lib/redirectSignIn";
 import type { TeacherUser } from "../types";
 import { getFirebaseServices, hasFirebaseConfig } from "../services/firebase";
 
@@ -48,6 +49,18 @@ export function useAuth(): AuthState {
     });
 
     return onAuthStateChanged(services.auth, (firebaseUser) => {
+      if (isRedirectSignInRequested(window.location.search)) {
+        // Clear the request first so that returning from Google does not repeat it.
+        window.history.replaceState({}, "", window.location.pathname);
+        if (!firebaseUser) {
+          signInWithRedirect(services.auth, createGoogleProvider()).catch((authError: unknown) => {
+            setError(formatAuthError(authError));
+            setLoading(false);
+          });
+          return;
+        }
+      }
+
       setUser(
         firebaseUser
           ? {
@@ -76,6 +89,15 @@ export function useAuth(): AuthState {
       await signInWithPopup(services.auth, provider);
     } catch (authError) {
       if (shouldFallbackToRedirect(authError)) {
+        const sameOriginUrl = getSameOriginSignInUrl(
+          window.location.hostname,
+          services.auth.config.authDomain ?? "",
+        );
+        if (sameOriginUrl) {
+          window.location.assign(sameOriginUrl);
+          return;
+        }
+
         await signInWithRedirect(services.auth, provider);
         return;
       }
