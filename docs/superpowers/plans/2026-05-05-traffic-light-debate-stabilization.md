@@ -1,7 +1,7 @@
 # Traffic Light Debate Stabilization Implementation Plan
 
 작성일: 2026-05-05  
-대상 저장소: `/Users/kimhongnyeon/Dev/codex/traffic-light-debate`  
+대상 저장소: `~/Dev/codex/traffic-light-debate`  
 목표: 1차 배포가 끝난 신호등 토론방을 실제 수업에서 더 안전하게 운영할 수 있도록 문서, 보안 규칙, 백업 관리 흐름을 보강한다.
 
 ## 현재 상태

@@ -1,7 +1,7 @@
 # 신호등 토론방: 내 생각 포스트잇 설계 문서
 
 작성일: 2026-04-26  
-대상 저장소: `/Users/kimhongnyeon/Dev/codex/traffic-light-debate`  
+대상 저장소: `~/Dev/codex/traffic-light-debate`  
 권장 구현안: Firebase 기반 Vite + React + TypeScript 웹앱
 
 ## 1. 목표

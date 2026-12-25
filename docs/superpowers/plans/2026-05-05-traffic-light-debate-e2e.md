@@ -1,7 +1,7 @@
 # Traffic Light Debate E2E Implementation Plan
 
 작성일: 2026-05-05
-대상 저장소: `/Users/kimhongnyeon/Dev/codex/traffic-light-debate`
+대상 저장소: `~/Dev/codex/traffic-light-debate`
 목표: 실제 수업 전에 교사-학생 핵심 흐름이 깨지지 않는지 Playwright로 자동 검증한다.
 
 ## 구현 범위

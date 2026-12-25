@@ -1,7 +1,7 @@
 # Traffic Light Debate Firestore Rules Test Plan
 
 작성일: 2026-05-05
-대상 저장소: `/Users/kimhongnyeon/Dev/codex/traffic-light-debate`
+대상 저장소: `~/Dev/codex/traffic-light-debate`
 목표: 실수업 데이터의 소유권과 학생 제출 권한을 Firestore 에뮬레이터 테스트로 검증한다.
 
 ## 구현 범위
