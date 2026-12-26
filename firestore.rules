@@ -128,7 +128,8 @@ service cloud.firestore {
     }
 
     match /rooms/{roomId} {
-      allow read: if ownsRoom(roomId) || resource.data.status in ["open", "closed"];
+      allow read: if ownsRoom(roomId)
+        || (!signedIn() && resource.data.status in ["open", "closed"]);
       allow create: if signedIn()
         && request.resource.data.ownerUid == request.auth.uid
         && hasValidRoomShape(request.resource.data);
@@ -142,7 +143,8 @@ service cloud.firestore {
       allow delete: if false;
 
       match /posts/{postId} {
-        allow read: if ownsRoom(roomId) || canReadPublicRoom(roomId);
+        allow read: if ownsRoom(roomId)
+          || (!signedIn() && canReadPublicRoom(roomId));
         allow create: if hasValidPostShape(request.resource.data, roomId)
           && (
             ownsRoomAfter(roomId)

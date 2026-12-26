@@ -1,6 +1,9 @@
 import { useMemo, useRef, useState } from "react";
+import { QRCodeSVG } from "qrcode.react";
 import {
   Archive,
+  CheckCircle2,
+  CircleAlert,
   Copy,
   Download,
   FileJson,
@@ -11,9 +14,11 @@ import {
   MoreHorizontal,
   Pencil,
   Plus,
+  QrCode,
   RotateCcw,
   Search,
   ShieldCheck,
+  TestTube2,
   Trash2,
 } from "lucide-react";
 import { parseTeacherBackup, previewBackup } from "../lib/backup";
@@ -29,6 +34,7 @@ import type {
   SortMode,
   TeacherBackupRecord,
   TeacherDatabaseBackup,
+  TeacherUser,
 } from "../types";
 
 type TeacherDashboardProps = {
@@ -74,6 +80,11 @@ export function TeacherDashboard({ navigate }: TeacherDashboardProps) {
     () => rooms.filter((room) => selectedIds.has(room.id)),
     [rooms, selectedIds],
   );
+  const activeEntryRoom = useMemo(
+    () => rooms.find((room) => room.status === "open") ?? null,
+    [rooms],
+  );
+  const managedRoomCount = rooms.filter((room) => room.status !== "deleted").length;
 
   if (auth.loading) {
     return <main className="page page--center">교사 정보를 확인하고 있습니다...</main>;
@@ -275,6 +286,15 @@ export function TeacherDashboard({ navigate }: TeacherDashboardProps) {
         </button>
       </section>
 
+      <PreflightPanel
+        authUser={auth.user}
+        repositoryMode={repo.mode}
+        activeRoom={activeEntryRoom}
+        roomCount={managedRoomCount}
+        backupCount={backupRecords.length}
+        onStudentEntryTest={(sessionCode) => navigate(`/join/${sessionCode}`)}
+      />
+
       <section className="dashboard-grid">
         <form
           className="panel create-panel"
@@ -311,7 +331,7 @@ export function TeacherDashboard({ navigate }: TeacherDashboardProps) {
           <div className="panel__header">
             <div>
               <h2>세션 관리</h2>
-              <p>{rooms.filter((room) => room.status !== "deleted").length}개 세션</p>
+              <p>{managedRoomCount}개 세션</p>
             </div>
             <div className="toolbar">
               <button
@@ -482,6 +502,130 @@ export function TeacherDashboard({ navigate }: TeacherDashboardProps) {
         {notice}
       </p>
     </main>
+  );
+}
+
+type PreflightPanelProps = {
+  authUser: TeacherUser;
+  repositoryMode: "firebase" | "demo";
+  activeRoom: DebateRoom | null;
+  roomCount: number;
+  backupCount: number;
+  onStudentEntryTest: (sessionCode: string) => void;
+};
+
+type PreflightCheck = {
+  label: string;
+  detail: string;
+  state: "ready" | "attention";
+};
+
+function PreflightPanel({
+  authUser,
+  repositoryMode,
+  activeRoom,
+  roomCount,
+  backupCount,
+  onStudentEntryTest,
+}: PreflightPanelProps) {
+  const teacherName = authUser.displayName ?? authUser.email ?? "교사";
+  const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
+  const joinUrl = activeRoom
+    ? `${window.location.origin}${basePath}/join/${activeRoom.sessionCode}`
+    : "";
+  const checks: PreflightCheck[] = [
+    {
+      label: "Google 로그인 상태",
+      detail:
+        repositoryMode === "firebase"
+          ? `${teacherName} 계정으로 로그인했습니다.`
+          : `${teacherName} 데모 계정으로 로그인했습니다.`,
+      state: "ready",
+    },
+    {
+      label: "Firebase 연결 상태",
+      detail:
+        repositoryMode === "firebase"
+          ? "실시간 Firestore 저장소에 연결되어 있습니다."
+          : "로컬 데모 저장소로 실행 중입니다.",
+      state: repositoryMode === "firebase" ? "ready" : "attention",
+    },
+    {
+      label: "세션 코드/QR 표시 상태",
+      detail: activeRoom
+        ? `${activeRoom.sessionCode} 입장 코드와 QR을 표시하고 있습니다.`
+        : "진행 중 세션을 만들면 입장 코드와 QR이 표시됩니다.",
+      state: activeRoom ? "ready" : "attention",
+    },
+    {
+      label: "백업 가능 상태",
+      detail:
+        roomCount > 0
+          ? `DB 백업이 가능합니다. 최근 백업 ${backupCount}개가 있습니다.`
+          : "백업할 세션을 먼저 만들어 주세요.",
+      state: roomCount > 0 ? "ready" : "attention",
+    },
+  ];
+
+  return (
+    <section className="panel preflight-panel" aria-labelledby="preflight-title">
+      <div className="panel__header">
+        <div>
+          <h2 id="preflight-title">수업 전 점검</h2>
+          <p>학생들이 들어오기 전에 로그인, 연결, 입장 경로, 백업 준비를 확인합니다.</p>
+        </div>
+      </div>
+      <div className="preflight-grid">
+        <div className="preflight-list" aria-label="수업 전 점검 항목">
+          {checks.map((check) => (
+            <div
+              className={`preflight-item preflight-item--${check.state}`}
+              key={check.label}
+            >
+              {check.state === "ready" ? (
+                <CheckCircle2 size={20} aria-hidden="true" />
+              ) : (
+                <CircleAlert size={20} aria-hidden="true" />
+              )}
+              <div>
+                <strong>{check.label}</strong>
+                <small>{check.detail}</small>
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="preflight-entry">
+          <div
+            className="preflight-entry__qr"
+            aria-label={
+              activeRoom
+                ? `학생 입장 QR 코드 ${activeRoom.sessionCode}`
+                : "학생 입장 QR 코드 준비 안 됨"
+            }
+          >
+            {activeRoom ? (
+              <QRCodeSVG value={joinUrl} size={96} />
+            ) : (
+              <QrCode size={42} aria-hidden="true" />
+            )}
+          </div>
+          <div className="preflight-entry__details">
+            <span className="eyebrow">학생 입장</span>
+            <strong>{activeRoom?.sessionCode ?? "진행 중 세션 없음"}</strong>
+            <small>{joinUrl || "세션을 생성한 뒤 학생 입장 테스트를 실행할 수 있습니다."}</small>
+          </div>
+          <button
+            className="secondary-button"
+            type="button"
+            disabled={!activeRoom}
+            onClick={() => activeRoom && onStudentEntryTest(activeRoom.sessionCode)}
+          >
+            <TestTube2 size={18} aria-hidden="true" />
+            학생 입장 테스트
+          </button>
+        </div>
+      </div>
+    </section>
   );
 }
 

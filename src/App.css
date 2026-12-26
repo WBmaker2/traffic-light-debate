@@ -152,6 +152,102 @@
   margin: 0 0 16px;
 }
 
+.preflight-panel {
+  margin-bottom: 20px;
+}
+
+.preflight-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+  gap: 18px;
+  align-items: stretch;
+}
+
+.preflight-list {
+  display: grid;
+  gap: 4px;
+}
+
+.preflight-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid #ede7dc;
+}
+
+.preflight-item:last-child {
+  border-bottom: 0;
+}
+
+.preflight-item svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.preflight-item--ready svg {
+  color: #226f54;
+}
+
+.preflight-item--attention svg {
+  color: #8a6818;
+}
+
+.preflight-item div,
+.preflight-entry__details {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.preflight-item small,
+.preflight-entry__details small {
+  color: #62665f;
+  line-height: 1.45;
+}
+
+.preflight-entry {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  align-content: center;
+  padding-left: 18px;
+  border-left: 1px solid #ede7dc;
+}
+
+.preflight-entry__qr {
+  width: 116px;
+  height: 116px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #ded8cc;
+  border-radius: 8px;
+  background: #fffdf8;
+  color: #62665f;
+}
+
+.preflight-entry__details .eyebrow {
+  margin: 0;
+}
+
+.preflight-entry__details strong {
+  font-size: 1.35rem;
+}
+
+.preflight-entry__details small {
+  overflow-wrap: anywhere;
+}
+
+.preflight-entry .secondary-button {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+.secondary-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 .panel__header {
   display: flex;
   align-items: center;
@@ -772,7 +868,8 @@ legend {
 
 @media (max-width: 900px) {
   .home,
-  .dashboard-grid {
+  .dashboard-grid,
+  .preflight-grid {
     grid-template-columns: 1fr;
   }
 
@@ -791,6 +888,13 @@ legend {
   .backup-record {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .preflight-entry {
+    padding-left: 0;
+    padding-top: 16px;
+    border-left: 0;
+    border-top: 1px solid #ede7dc;
   }
 
   .row-actions {

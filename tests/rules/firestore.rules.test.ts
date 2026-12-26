@@ -168,10 +168,16 @@ describe("rooms", () => {
     await assertFails(
       otherDb.doc("rooms/room-mismatch").set(roomData("room-mismatch", { ownerUid: OWNER_UID })),
     );
+    await assertFails(
+      otherDb.doc("rooms/room-new").update({
+        topic: "다른 교사가 수정하려는 주제",
+        updatedAt: LATER,
+      }),
+    );
     await assertFails(teacherDb.doc("rooms/room-new").delete());
   });
 
-  it("keeps archived rooms private while open and closed rooms are readable", async () => {
+  it("lets public students read active rooms but keeps other teachers out of owned room documents", async () => {
     await seedRoom("room-open");
     await seedRoom("room-closed", {
       status: "closed",
@@ -191,6 +197,14 @@ describe("rooms", () => {
     await assertSucceeds(guestDb.doc("rooms/room-open").get());
     await assertSucceeds(guestDb.doc("rooms/room-closed").get());
     await assertFails(guestDb.doc("rooms/room-archived").get());
+    await assertFails(otherDb.doc("rooms/room-open").get());
+    await assertFails(otherDb.doc("rooms/room-closed").get());
+    await assertFails(
+      otherDb.doc("rooms/room-open").update({
+        topic: "다른 교사가 수정하려는 주제",
+        updatedAt: LATER,
+      }),
+    );
     await assertSucceeds(teacherDb.doc("rooms/room-archived").get());
     await assertFails(otherDb.doc("rooms/room-archived").get());
   });
@@ -203,6 +217,16 @@ describe("student posts", () => {
       status: "closed",
       closedAt: LATER,
       sessionCode: "TL-1002",
+    });
+    await seedRoom("room-archived", {
+      status: "archived",
+      archivedAt: LATER,
+      sessionCode: "TL-1003",
+    });
+    await seedRoom("room-deleted", {
+      status: "deleted",
+      deletedAt: LATER,
+      sessionCode: "TL-1004",
     });
 
     const guestDb = testEnv.unauthenticatedContext().firestore();
@@ -227,6 +251,12 @@ describe("student posts", () => {
       guestDb.doc("rooms/room-closed/posts/post-closed").set(postData("room-closed")),
     );
     await assertFails(
+      guestDb.doc("rooms/room-archived/posts/post-archived").set(postData("room-archived")),
+    );
+    await assertFails(
+      guestDb.doc("rooms/room-deleted/posts/post-deleted").set(postData("room-deleted")),
+    );
+    await assertFails(
       guestDb.doc("rooms/room-open/posts/post-wrong-room").set(
         postData("room-open", {
           id: "post-wrong-room",
@@ -249,9 +279,11 @@ describe("student posts", () => {
     await seedPost("room-open", "post-1");
 
     const teacherDb = testEnv.authenticatedContext(OWNER_UID).firestore();
+    const otherDb = testEnv.authenticatedContext(OTHER_UID).firestore();
     const guestDb = testEnv.unauthenticatedContext().firestore();
 
     await assertSucceeds(guestDb.doc("rooms/room-open/posts/post-1").get());
+    await assertFails(otherDb.doc("rooms/room-open/posts/post-1").get());
     await assertFails(
       guestDb.doc("rooms/room-open/posts/post-1").update({
         reason: "수정 시도",
